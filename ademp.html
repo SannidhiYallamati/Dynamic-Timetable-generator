@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Employee Details</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f4f4f9;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            position: relative;
+        }
+
+        .login-container {
+            background: #ffffff;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+            max-width: 400px;
+            width: 100%;
+        }
+
+        .login-container h2 {
+            margin-bottom: 20px;
+            font-size: 24px;
+            color: #333333;
+            text-align: center;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 8px;
+            font-size: 14px;
+            color: #555555;
+        }
+
+        .form-group input {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #cccccc;
+            border-radius: 5px;
+            font-size: 14px;
+        }
+
+        .form-group input:focus {
+            border-color: #007bff;
+            outline: none;
+            box-shadow: 0 0 4px rgba(0, 123, 255, 0.2);
+        }
+
+        .error {
+            color: red;
+            font-size: 14px;
+            margin-top: 5px;
+        }
+
+        .submit-btn {
+            width: 100%;
+            padding: 10px;
+            background-color: #007bff;
+            border: none;
+            color: white;
+            font-size: 16px;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: background-color 0.3s;
+        }
+
+        .submit-btn:hover {
+            background-color: #0056b3;
+        }
+
+        .top-buttons {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            display: flex;
+            gap: 20px;
+            align-items: center;
+        }
+
+        .top-buttons a {
+            text-decoration: none;
+            color: rgb(16, 14, 14);
+            padding: 15px;
+            border-radius: 5px;
+            font-size: 24px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            width: 70px;
+            height: 100px;
+            text-align: center;
+            box-sizing: border-box;
+        }
+
+        .top-buttons a:hover {
+            background-color: #0056b3;
+        }
+
+        .top-buttons a span {
+            font-size: 24px;
+            margin-bottom: 5px;
+        }
+
+        .top-buttons a .label {
+            font-size: 14px;
+            color: rgb(17, 17, 17);
+        }
+
+        .back-button {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            background-color: #28a745;
+            color: white;
+            padding: 10px 20px;
+            border-radius: 5px;
+            font-size: 16px;
+            cursor: pointer;
+            text-decoration: none;
+            box-sizing: border-box;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .back-button:hover {
+            background-color: #218838;
+        }
+
+        .back-button .icon {
+            margin-right: 8px;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Top-right buttons for Home and Logout -->
+    <div class="top-buttons">
+        <a href="homepage.html">
+            <span>&#x1F3E0;</span>
+            <span class="label">Home</span>
+        </a>
+        <a href="admin_login.html">
+            <span class="icon">&#x23FB;</span>
+            <span class="label">Logout</span>
+        </a>
+    </div>
+
+    <div class="login-container">
+        <h2>Employee Details</h2>
+        <form id="loginForm" action="ademp.php" method="POST">
+            <div class="form-group">
+                <label for="employeeId">Employee ID:</label>
+                <input type="text" id="employeeId" name="employeeId" required>
+            </div>
+            <div class="form-group">
+                <label for="employeeName">Employee Name:</label>
+                <input type="text" id="employeeName" name="employeeName" required>
+                <div class="error" id="nameError"></div>
+            </div>
+            <button type="submit" class="submit-btn">Submit</button>
+        </form>
+    </div>
+
+    <!-- Bottom-left back button -->
+    <a href="aspage.html" class="back-button">
+        <span class="icon">&#x2190;</span>
+        <span>Back</span>
+    </a>
+
+    <script>
+        const loginForm = document.getElementById('loginForm');
+        const employeeName = document.getElementById('employeeName');
+        const nameError = document.getElementById('nameError');
+
+        // Allow uppercase letters, spaces, and dots
+        employeeName.addEventListener('input', () => {
+            employeeName.value = employeeName.value.toUpperCase();
+            employeeName.value = employeeName.value.replace(/[^A-Z .]/g, '');
+        });
+
+        loginForm.addEventListener('submit', (e) => {
+            const namePattern = /^[A-Z .]{3,}$/;
+            if (!namePattern.test(employeeName.value)) {
+                e.preventDefault();
+                nameError.textContent = 'Name must be at least 3 characters and contain only uppercase letters, spaces, or dots.';
+            } else {
+                nameError.textContent = '';
+            }
+        });
+    </script>
+
+    <script>
+        // Prevent back button navigation
+        history.pushState(null, null, location.href);
+        window.onpopstate = function () {
+            history.pushState(null, null, location.href);
+        };
+    </script>
+
+</body>
+</html>

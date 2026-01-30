@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Timetable</title>
+    <style>
+        body, h1, table, td, th {
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Helvetica Neue', sans-serif;
+            background-color: #f4f4f9;
+            color: #333;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+
+        h1 {
+            color: #2c3e50;
+            margin-bottom: 20px;
+            font-size: 2rem;
+            text-align: center;
+        }
+
+        .table-container {
+            width: 90%;
+            max-width: 1100px;
+            background-color: #fff;
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 6px 12px rgba(0, 0, 0, 0.1);
+            margin: 20px;
+            padding: 20px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            table-layout: fixed;
+        }
+
+        col.day {
+            width: 15%;
+        }
+
+        col.subject {
+            width: 12%;
+        }
+
+        col.break, col.lunch {
+            width: 8%; /* Slightly increased width for visibility */
+        }
+
+        th, td {
+            text-align: center;
+            padding: 12px;
+            border: 1px solid #ddd;
+            font-size: 1rem;
+            color: #2c3e50;
+            word-wrap: break-word;
+        }
+
+        th {
+            background-color: #3498db;
+            color: #fff;
+            text-transform: uppercase;
+            font-weight: bold;
+        }
+
+        td {
+            background-color: #ecf0f1;
+        }
+
+        .break, .lunch {
+            background-color: #f39c12;
+            color: white;
+            font-weight: bold;
+            font-size: 1.5rem;
+            text-align: center;
+            vertical-align: middle;
+            writing-mode: vertical-lr; /* Rotate text for vertical alignment */
+            text-orientation: upright;
+        }
+
+        .editable {
+            background-color: #ffffff;
+            border: 1px solid #ccc;
+            cursor: text;
+        }
+
+        .editable:focus {
+            background-color: #f7f7f7;
+            outline: none;
+            border-color: #3498db;
+        }
+    </style>
+</head>
+<body>
+    <div>
+        <h1>Machine Learning (ML)</h1>
+         <h2>Timetable</h2>
+        <div class="table-container">
+            <table>
+                <colgroup>
+                    <col class="day">
+                    <col class="subject">
+                    <col class="subject">
+                    <col class="break">
+                    <col class="subject">
+                    <col class="subject">
+                    <col class="lunch">
+                    <col class="subject">
+                    <col class="subject">
+                    <col class="subject">
+                </colgroup>
+                <thead>
+                    <tr>
+                        <th></th>
+                        <th>Hour 1</th>
+                        <th>Hour 2</th>
+                        <th></th> <!-- Removed line for Break -->
+                        <th>Hour 3</th>
+                        <th>Hour 4</th>
+                        <th></th> <!-- Removed line for Lunch -->
+                        <th>Hour 5</th>
+                        <th>Hour 6</th>
+                        <th>Hour 7</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>Monday</td>
+                        <td class="editable" contenteditable="true"></td>
+                        <td class="editable" contenteditable="true"></td>
+                        <td class="break" rowspan="7">Break</td>
+                        <td class="editable" contenteditable="true"></td>
+                        <td class="editable" contenteditable="true"></td>
+                        <td class="lunch" rowspan="7">Lunch</td>
+                        <td class="editable" contenteditable="true"></td>
+                        <td class="editable" contenteditable="true"></td>
+                        <td class="editable" contenteditable="true"></td>
+                    </tr>
+                    <tr>
+                        <td>Tuesday</td>
+                        <td class="editable" contenteditable="true"></td>
+                        <td class="editable" contenteditable="true"></td>
+                        <td class="editable" contenteditable="true"></td>
+                        <td class="editable" contenteditable="true"></td>
+                        <td class="editable" contenteditable="true"></td>
+                        <td class="editable" contenteditable="true"></td>
+                        <td class="editable" contenteditable="true"></td>
+                    </tr>
+                    <tr>
+                        <td>Wednesday</td>
+                        <td class="editable" contenteditable="true"></td>
+                        <td class="editable" contenteditable="true"></td>
+                        <td class="editable" contenteditable="true"></td>
+                        <td class="editable" contenteditable="true"></td>
+                        <td class="editable" contenteditable="true"></td>
+                        <td class="editable" contenteditable="true"></td>
+                        <td class="editable" contenteditable="true"></td>
+                    </tr>
+                    <tr>
+                        <td>Thursday</td>
+                        <td class="editable" contenteditable="true"></td>
+                        <td class="editable" contenteditable="true"></td>
+                        <td class="editable" contenteditable="true"></td>
+                        <td class="editable" contenteditable="true"></td>
+                        <td class="editable" contenteditable="true"></td>
+                        <td class="editable" contenteditable="true"></td>
+                        <td class="editable" contenteditable="true"></td>
+                    </tr>
+                    <tr>
+                        <td>Friday</td>
+                        <td class="editable" contenteditable="true"></td>
+                        <td class="editable" contenteditable="true"></td>
+                        <td class="editable" contenteditable="true"></td>
+                        <td class="editable" contenteditable="true"></td>
+                        <td class="editable" contenteditable="true"></td>
+                        <td class="editable" contenteditable="true"></td>
+                        <td class="editable" contenteditable="true"></td>
+                    </tr>
+                    <tr>
+                        <td>Saturday</td>
+                        <td class="editable" contenteditable="true"></td>
+                        <td class="editable" contenteditable="true"></td>
+                        <td class="editable" contenteditable="true"></td>
+                        <td class="editable" contenteditable="true"></td>
+                        <td class="editable" contenteditable="true"></td>
+                        <td class="editable" contenteditable="true"></td>
+                        <td class="editable" contenteditable="true"></td>
+                    </tr>
+                    <tr>
+                        <td>Sunday</td>
+                        <td class="editable" contenteditable="true"></td>
+                        <td class="editable" contenteditable="true"></td>
+                        <td class="editable" contenteditable="true"></td>
+                        <td class="editable" contenteditable="true"></td>
+                        <td class="editable" contenteditable="true"></td>
+                        <td class="editable" contenteditable="true"></td>
+                        <td class="editable" contenteditable="true"></td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</body>
+</html>

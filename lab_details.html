@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lab Details</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f4f4f9;
+            margin: 0;
+            padding: 0;
+        }
+
+        h2 {
+            text-align: center;
+            margin-top: 50px;
+            color: #333;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 500px;
+            margin: 50px auto;
+            background-color: #fff;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+        }
+
+        label {
+            font-size: 16px;
+            color: #555;
+            display: block;
+            margin-bottom: 8px;
+        }
+
+        select, input[type="text"] {
+            width: 100%;
+            padding: 12px;
+            font-size: 14px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+        }
+
+        button {
+            width: 100%;
+            padding: 12px;
+            font-size: 16px;
+            background-color: #5c6bc0;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            margin-top: 20px; /* Added space above the submit button */
+        }
+
+        button:hover {
+            background-color: #3f51b5;
+        }
+
+        .error {
+            color: red;
+            font-size: 12px;
+            margin-top: 5px;
+            display: none;
+        }
+
+        /* Position the Home and Logout buttons on the right side */
+        .top-buttons {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+        }
+
+        .top-buttons a {
+            text-decoration: none;
+            display: flex;
+            align-items: center;
+            margin-bottom: 10px;
+            color: #333;
+            font-size: 16px;
+        }
+
+        .top-buttons a span {
+            margin-left: 10px;
+            font-size: 20px;
+        }
+
+        .top-buttons a:hover {
+            color: #007BFF;
+        }
+
+        .top-buttons a .label {
+            display: block;
+            font-size: 14px;
+            color: #555;
+        }
+    </style>
+</head>
+<body>
+    <!-- Top-right buttons for Home and Logout -->
+    <div class="top-buttons">
+        <a href="homepage.html">
+            <span>&#x1F3E0;</span> <!-- Home Icon -->
+            <span class="label">Home</span> <!-- Label under the icon -->
+        </a>
+        <a href="admin_login.html">
+            <span>&#x23FB;</span> <!-- Logout Icon -->
+            <span class="label">Logout</span> <!-- Label under the icon -->
+        </a>
+    </div>
+
+    <div class="container">
+        <h2>Lab Details</h2>
+        <form action="lab_details.php" method="POST" onsubmit="return validateLabs()">
+            <!-- Year Dropdown -->
+            <label for="year">Select Year:</label>
+            <select name="year" id="year" required>
+                <option value="" disabled selected>Select Year</option>
+                <option value="1st Year">I</option>
+                <option value="2nd Year">II</option>
+                <option value="3rd Year">III</option>
+                <option value="4th Year">IV</option>
+            </select><br>
+
+            <!-- Course Dropdown -->
+            <label for="course">Select Course:</label>
+            <select name="course" id="course" required>
+                <option value="" disabled selected>Select Course</option>
+                <option value="BTech">B.Tech</option>
+                <option value="MTech">M.Tech</option>
+                <option value="BSc">B.Sc</option>
+                <option value="MSc">M.Sc</option>
+                <option value="MCA">MCA</option>
+            </select><br>
+
+            <!-- Branch Dropdown -->
+            <label for="branch">Select Branch:</label>
+            <select name="branch" id="branch" required>
+                <option value="" disabled selected>Select Branch</option>
+                <option value="CSE">Computer Science Engineering (CSE)</option>
+                <option value="ECE">Electronics and Communication Engineering (ECE)</option>
+                <option value="ME">Mechanical Engineering (ME)</option>
+                <option value="EE">Electrical Engineering (EE)</option>
+                <option value="AI">Artificial Intelligence</option>
+                <option value="DS">Data Science</option>
+                <option value="ML">Machine Learning</option>
+                <option value="CyberSecurity">Cyber Security</option>
+                <option value="CloudComputing">Cloud Computing</option>
+                <option value="AIML">Artificial Intelligence & Machine Learning</option>
+                <option value="AIDS">Artificial Intelligence & Data Science</option>
+            </select><br>
+
+            <!-- Number of Labs -->
+            <label for="num_labs">Number of Labs:</label>
+            <select name="num_labs" id="num_labs" required onchange="generateLabInputs()">
+                <option value="" disabled selected>Select Number of Labs</option>
+                <option value="1">1</option>
+                <option value="2">2</option>
+                <option value="3">3</option>
+                <option value="4">4</option>
+                <option value="5">5</option>
+                <option value="6">6</option>
+                <option value="7">7</option>
+                <option value="8">8</option>
+            </select><br>
+
+            <!-- Dynamic Lab Inputs -->
+            <div id="lab-inputs"></div>
+ 
+
+
+            <!-- Submit Button -->
+            <button type="submit">Submit</button>
+        </form>
+    </div>
+
+    <script>
+        function generateLabInputs() {
+            const numLabs = document.getElementById('num_labs').value;
+            const labInputsContainer = document.getElementById('lab-inputs');
+            labInputsContainer.innerHTML = ''; // Clear previous inputs
+
+            if (numLabs) {
+                for (let i = 1; i <= numLabs; i++) {
+                    const label = document.createElement('label');
+                    label.setAttribute('for', 'lab' + i);
+                    label.innerText = `Lab ${i}:`;
+
+                    const input = document.createElement('input');
+                    input.setAttribute('type', 'text');
+                    input.setAttribute('name', 'lab' + i);
+                    input.setAttribute('id', 'lab' + i);
+                    input.setAttribute('placeholder', 'Enter Lab Name');
+                    input.setAttribute('required', '');
+                    input.setAttribute('oninput', 'validateLabName(this)');
+
+                    const error = document.createElement('p');
+                    error.setAttribute('id', `error-lab${i}`);
+                    error.setAttribute('class', 'error');
+
+                    labInputsContainer.appendChild(label);
+                    labInputsContainer.appendChild(input);
+                    labInputsContainer.appendChild(error);
+                }
+            }
+        }
+
+        function validateLabName(input) {
+            // Convert to uppercase
+            input.value = input.value.toUpperCase();
+
+            // Allow alphabets, spaces, and special characters, but no numbers
+            const regex = /^[A-Za-z\s!@#$%^&*(),.?":{}|<>_-]*$/;
+            if (!regex.test(input.value)) {
+                input.value = input.value.replace(/[^A-Za-z\s!@#$%^&*(),.?":{}|<>_-]/g, ''); // Remove invalid characters
+            }
+        }
+
+        function validateLabs() {
+            const inputs = document.querySelectorAll('#lab-inputs input[type="text"]');
+            const values = new Set();
+            let isValid = true;
+
+            inputs.forEach(input => {
+                const error = document.getElementById(`error-${input.id}`);
+                error.style.display = 'none';
+                input.style.border = '';
+            });
+
+            inputs.forEach(input => {
+                const value = input.value.trim();
+                const error = document.getElementById(`error-${input.id}`);
+
+                if (values.has(value)) {
+                    error.textContent = 'Duplicate lab names are not allowed.';
+                    error.style.display = 'block';
+                    input.style.border = '1px solid red';
+                    isValid = false;
+                } else {
+                    values.add(value);
+                }
+            });
+
+            return isValid; // Prevent form submission if validation fails
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,172 @@
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dynamic Sections and Labs</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f4f4f9;
+            margin: 0;
+            padding: 0;
+        }
+        .container {
+            max-width: 700px;
+            margin: 30px auto;
+            background: #ffffff;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+        }
+        h2 {
+            text-align: center;
+            margin-bottom: 20px;
+            color: #333;
+        }
+        label {
+            font-weight: bold;
+        }
+        select {
+            width: 100%;
+            padding: 8px;
+            margin-bottom: 20px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+        }
+        .checkbox-group {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 20px;
+        }
+        .checkbox-group label {
+            width: auto;
+        }
+        .output {
+            background: #f9f9f9;
+            padding: 15px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            margin-top: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h2>Dynamic Sections and Labs</h2>
+
+        <label for="year">Room no:</label>
+        <select id="year">
+            <option value="">Select Year</option>
+            <option value="15,16">15,16</option>
+            <option value="9">9</option>
+            <option value="5,6">5,6</option>
+        </select>
+
+        <label for="hour">Select Hours:</label>
+        <select id="hour">
+            <option value="">Select Hour</option>
+            <option value="1">1</option>
+            <option value="2">2</option>
+            <option value="3">3</option>
+            <option value="4">4</option>
+            <option value="5">5</option>
+            <option value="6">6</option>
+            <option value="7">7</option>
+        </select>
+
+        <label for="days">Select Day:</label>
+        <select id="days">
+            <option value="">Select Day</option>
+            <option value="Sunday">Sunday</option>
+            <option value="Monday">Monday</option>
+            <option value="Tuesday">Tuesday</option>
+            <option value="Wednesday">Wednesday</option>
+            <option value="Thursday">Thursday</option>
+            <option value="Friday">Friday</option>
+            <option value="Saturday">Saturday</option>
+        </select>
+
+        <!-- This is where the checkboxes will be generated -->
+        <div class="checkbox-group" id="checkbox-container"></div>
+
+        <div class="output" id="output"></div>
+    </div>
+
+    <script>
+        // Function to initialize all checkboxes and reset any previous state
+        function initializeCheckboxes() {
+            var checkboxContainer = document.getElementById('checkbox-container');
+            checkboxContainer.innerHTML = ''; // Clear previous checkboxes
+
+            for (var i = 1; i <= 7; i++) {
+                var label = document.createElement('label');
+                label.textContent = 'Hour ' + i;
+
+                var checkbox = document.createElement('input');
+                checkbox.type = 'checkbox';
+                checkbox.name = 'hour' + i;
+                checkbox.id = 'hour' + i;
+
+                var div = document.createElement('div');
+                div.appendChild(checkbox);
+                div.appendChild(label);
+                checkboxContainer.appendChild(div);
+
+                // Add event listener to limit selection
+                checkbox.addEventListener('change', handleCheckboxChange);
+            }
+        }
+
+        // Function to handle checkbox changes
+        function handleCheckboxChange() {
+            var selectedHourCount = parseInt(document.getElementById('hour').value) || 0;
+            var checkboxes = document.querySelectorAll('#checkbox-container input');
+            var selectedCount = Array.from(checkboxes).filter(cb => cb.checked).length;
+
+            if (selectedCount > selectedHourCount) {
+                this.checked = false; // Deselect if limit exceeded
+                alert(You can only select up to ${selectedHourCount} hours.);
+            }
+
+            // Ensure selected checkboxes are consecutive
+            var firstCheckedIndex = -1;
+            var lastCheckedIndex = -1;
+
+            checkboxes.forEach((checkbox, index) => {
+                if (checkbox.checked) {
+                    if (firstCheckedIndex === -1) firstCheckedIndex = index;
+                    lastCheckedIndex = index;
+                }
+            });
+
+            if (lastCheckedIndex - firstCheckedIndex + 1 !== selectedCount) {
+                this.checked = false; // Deselect to maintain consecutiveness
+                alert("Please select hours consecutively.");
+            }
+        }
+
+        // Event listener for the hour selection
+        document.getElementById('hour').addEventListener('change', function() {
+            var numHours = parseInt(this.value);
+            var checkboxes = document.querySelectorAll('#checkbox-container input');
+
+            // Clear all checkboxes state
+            a.forEach(function(checkbox) {
+                checkbox.checked = false;
+                checkbox.disabled = false;
+            });
+
+            if (numHours > 0) {
+                // Enable all checkboxes
+                checkboxes.forEach(function(checkbox) {
+                    checkbox.disabled = false;
+                });
+            }
+        });
+
+        // Initialize checkboxes on page load
+        initializeCheckboxes();
+    </script>
+</body>
+</html>

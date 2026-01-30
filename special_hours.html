@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Academic Details - Special Hours</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f4f4f9;
+            margin: 0;
+            padding: 0;
+            position: relative;
+        }
+
+        h2 {
+            text-align: center;
+            margin-top: 50px;
+            color: #333;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 500px;
+            margin: 50px auto;
+            background-color: #fff;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+        }
+
+        label {
+            font-size: 16px;
+            color: #555;
+            display: block;
+            margin-bottom: 8px;
+        }
+
+        select, input[type="text"] {
+            width: 100%;
+            padding: 12px;
+            font-size: 14px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            margin-bottom: 20px;
+        }
+
+        button {
+            width: 100%;
+            padding: 12px;
+            font-size: 16px;
+            background-color: #5c6bc0;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background-color: #3f51b5;
+        }
+
+        .hour-inputs {
+            margin-bottom: 20px;
+        }
+
+        .error-message {
+            color: red;
+            font-size: 12px;
+            margin-top: 5px;
+            display: none;
+        }
+
+        .top-buttons {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            display: flex;
+            gap: 20px;
+            align-items: center;
+        }
+
+        .top-buttons a {
+            text-decoration: none;
+            color: #333;
+            padding: 10px;
+            border-radius: 5px;
+            font-size: 24px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            box-sizing: border-box;
+        }
+
+        .top-buttons a:hover {
+            background-color: #5c6bc0;
+            color: white;
+        }
+
+        .top-buttons a span {
+            font-size: 24px;
+        }
+
+        .top-buttons a .label {
+            font-size: 14px;
+            color: #555;
+        }
+
+        .back-button {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            padding: 8px 12px;
+            font-size: 14px;
+            background-color: #5c6bc0;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+
+        .back-button:hover {
+            background-color: #3f51b5;
+        }
+    </style>
+</head>
+<body>
+    <div class="top-buttons">
+        <a href="homepage.html">
+            <span>&#x1F3E0;</span> <!-- Home Icon -->
+            <span class="label">Home</span> <!-- Label under the icon -->
+        </a>
+        <a href="admin_login.html">
+            <span>&#x23FB;</span> <!-- Logout Icon -->
+            <span class="label">Logout</span> <!-- Label under the icon -->
+        </a>
+    </div>
+
+    <div class="container">
+        <h2>Special Hours</h2>
+        <form action="special_hours.php" method="POST" onsubmit="return validateSections()">
+            <label for="year">Select Year:</label>
+            <select name="year" id="year" required>
+                <option value="" disabled selected>Select Year</option>
+                <option value="1st Year">I</option>
+                <option value="2nd Year">II</option>
+                <option value="3rd Year">III</option>
+                <option value="4th Year">IV</option>
+            </select><br>
+
+            <label for="course">Select Course:</label>
+            <select name="course" id="course" required>
+                <option value="" disabled selected>Select Course</option>
+                <option value="BTech">B.Tech</option>
+                <option value="MTech">M.Tech</option>
+                <option value="BSc">B.Sc</option>
+                <option value="MSc">M.Sc</option>
+                <option value="MCA">MCA</option>
+            </select><br>
+
+            <label for="branch">Select Branch:</label>
+            <select name="branch" id="branch" required>
+                <option value="" disabled selected>Select Branch</option>
+                <option value="CSE">Computer Science Engineering (CSE)</option>
+                <option value="ECE">Electronics and Communication Engineering (ECE)</option>
+                <option value="ME">Mechanical Engineering (ME)</option>
+                <option value="EE">Electrical Engineering (EE)</option>
+                <option value="AI">Artificial Intelligence</option>
+                <option value="DS">Data Science</option>
+                <option value="ML">Machine Learning</option>
+                <option value="CyberSecurity">Cyber Security</option>
+                <option value="CloudComputing">Cloud Computing</option>
+                <option value="AIML">Artificial Intelligence & Machine Learning</option>
+                <option value="AIDS">Artificial Intelligence & Data Science</option>
+            </select><br>
+
+            <label for="num_hours">Number of Special Hours:</label>
+            <select name="num_hours" id="num_hours" required onchange="generateHourInputs()">
+                <option value="" disabled selected>Select Number of Special Hours</option>
+                <option value="1">1</option>
+                <option value="2">2</option>
+                <option value="3">3</option>
+                <option value="4">4</option>
+                <option value="5">5</option>
+                <option value="6">6</option>
+                <option value="7">7</option>
+                <option value="8">8</option>
+            </select><br>
+
+            <div class="hour-inputs" id="hour-inputs"></div>
+
+            <button type="submit">Submit</button>
+        </form>
+    </div>
+
+    <script>
+      function generateHourInputs() {
+          const numHours = document.getElementById('num_hours').value;
+          const hourInputsContainer = document.getElementById('hour-inputs');
+          hourInputsContainer.innerHTML = ''; // Clear previous inputs
+          const submitButton = document.querySelector('button[type="submit"]');
+          submitButton.disabled = true; // Disable submit button
+
+          if (numHours) {
+              for (let i = 1; i <= numHours; i++) {
+                  const label = document.createElement('label');
+                  label.setAttribute('for', 'hour' + i);
+                  label.innerText = `Special Hour ${i}:`;
+
+                  const input = document.createElement('input');
+                  input.setAttribute('type', 'text');
+                  input.setAttribute('name', 'hour' + i);
+                  input.setAttribute('id', 'hour' + i);
+                  input.setAttribute('placeholder', 'Enter Special Hour');
+                  input.setAttribute('required', '');
+                  input.setAttribute('oninput', 'convertToUppercaseAndAllowAllSpecialChars(this)'); // Updated function call
+
+                  const errorSpan = document.createElement('span');
+                  errorSpan.setAttribute('id', `error-hour${i}`);
+                  errorSpan.classList.add('error-message');
+
+                  hourInputsContainer.appendChild(label);
+                  hourInputsContainer.appendChild(input);
+                  hourInputsContainer.appendChild(errorSpan);
+                  hourInputsContainer.appendChild(document.createElement('br'));
+              }
+          }
+      }
+
+      // Convert input to uppercase and allow all special characters, but disallow numbers
+      function convertToUppercaseAndAllowAllSpecialChars(input) {
+          let value = input.value.replace(/[^A-Za-z\s!#$%^&*(),.?":{}|<>~`_+=[\]{}\\;:'<>/?-]/g, ''); // Allow all special characters and spaces only, no numbers
+          input.value = value.toUpperCase(); // Convert to uppercase
+
+          // Validate duplicates after setting the new value
+          validateDuplicates();
+      }
+
+      // Function to validate duplicates in real-time as user types
+      function validateDuplicates() {
+          const inputs = document.querySelectorAll('#hour-inputs input[type="text"]');
+          const values = new Set();
+          let isValid = true;
+          let submitButton = document.querySelector('button[type="submit"]');
+
+          inputs.forEach((input, index) => {
+              const value = input.value.trim();
+              const error = document.getElementById(`error-hour${index + 1}`);
+
+              // Clear previous error
+              error.style.display = 'none';
+              input.style.border = '';
+
+              // Check if the value is already in the set (duplicate)
+              if (value && values.has(value)) {
+                  error.textContent = 'Duplicate special hour names are not allowed.';
+                  error.style.display = 'block';
+                  input.style.border = '1px solid red';
+                  isValid = false; // Mark as invalid
+              } else if (value) {
+                  values.add(value); // Add to set if it's not a duplicate
+              }
+          });
+
+          // Enable the submit button if there are no duplicates
+          submitButton.disabled = !isValid;
+      }
+    </script>
+</body>
+</html>

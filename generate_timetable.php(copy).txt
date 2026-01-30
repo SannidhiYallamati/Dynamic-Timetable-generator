@@ -1,0 +1,1023 @@
+<?php
+/**
+ * Timetable Generator — final corrected version (complete)
+ */
+
+ini_set('display_errors', 1);
+error_reporting(E_ALL);
+
+// DB connection (adjust parameters if needed)
+$conn = new mysqli("localhost", "root", "", "myproject", 3306);
+if ($conn->connect_error) {
+    die("DB connection failed: " . $conn->connect_error);
+}
+
+// Handle form actions
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (isset($_POST['save_timetable'])) {
+        saveTimetableToDatabase($conn);
+    } elseif (isset($_POST['reset_timetable'])) {
+        resetTimetableInDatabase($conn);
+        // Redirect to refresh the page and regenerate
+        header("Location: " . $_SERVER['PHP_SELF']);
+        exit();
+    }
+}
+
+/** ------------------------- CONFIG ------------------------- */
+$days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+$hoursPerDay = 7;
+$morningEnd = 4;
+$eveningStart = 5;
+$maxLabBlock = 3;
+$minLabBlock = 2;
+$maxDailySubject = 2;
+$maxWeeklySubject = 6;
+$maxWeeklyDuringGapFill = 7;
+$leastPrefWeeklyCap = 4;
+
+/** ------------------------ HELPERS ------------------------- */
+function buildSectionKey($year, $course, $branch, $section) {
+    return trim("$year|$course|$branch|$section");
+}
+
+function initializeAvailability(array $entities, array $days, int $hoursPerDay) {
+    $avail = [];
+    foreach ($entities as $e) {
+        foreach ($days as $day) {
+            for ($h = 1; $h <= $hoursPerDay; $h++) {
+                $avail[$e][$day][$h] = true;
+            }
+        }
+    }
+    return $avail;
+}
+
+function hourSession(int $hour, int $morningEnd, int $eveningStart): string {
+    return ($hour <= $morningEnd) ? 'M' : 'E';
+}
+
+function subjectSessionCompatible(array $timetable, string $sectionKey, string $day, string $subject, int $hour, int $morningEnd, int $eveningStart): bool {
+    $target = hourSession($hour, $morningEnd, $eveningStart);
+    for ($h = 1; $h <= 7; $h++) {
+        $val = $timetable[$sectionKey][$day]["hour$h"] ?? '';
+        if ($val === $subject) {
+            if (hourSession($h, $morningEnd, $eveningStart) !== $target) return false;
+        }
+    }
+    return true;
+}
+
+function canAssignSubjectStrict(
+    string $sectionKey,
+    string $day,
+    int $hour,
+    string $subject,
+    array $timetable,
+    array $faculty_hour_section,
+    string $faculty,
+    array $subjectUsageDay,
+    array $subjectWeeklyCount,
+    int $maxDailySubject,
+    int $maxWeeklySubject,
+    int $morningEnd,
+    int $eveningStart,
+    array $facultyAvail,
+    array $leastPrefSubjects
+): bool {
+    if (!empty($timetable[$sectionKey][$day]["hour$hour"])) return false;
+    if (!empty($faculty) && isset($faculty_hour_section[$day][$hour][$faculty])) return false;
+    if (!empty($faculty) && (!isset($facultyAvail[$faculty][$day][$hour]) || !$facultyAvail[$faculty][$day][$hour])) return false;
+    if (($subjectUsageDay[$subject] ?? 0) >= $maxDailySubject) return false;
+
+    $allowedWeekly = in_array($subject, $leastPrefSubjects, true) ? $GLOBALS['leastPrefWeeklyCap'] : $maxWeeklySubject;
+    if (($subjectWeeklyCount[$subject] ?? 0) >= $allowedWeekly) return false;
+
+    if (!subjectSessionCompatible($timetable, $sectionKey, $day, $subject, $hour, $morningEnd, $eveningStart)) return false;
+
+    $prev = $timetable[$sectionKey][$day]["hour" . ($hour - 1)] ?? '';
+    $next = $timetable[$sectionKey][$day]["hour" . ($hour + 1)] ?? '';
+    if (($hour > 1 && $prev === $subject) || ($hour < 7 && $next === $subject)) return false;
+
+    return true;
+}
+
+function canAssignSubjectForGap(
+    string $sectionKey,
+    string $day,
+    int $hour,
+    string $subject,
+    array $timetable,
+    array $faculty_hour_section,
+    string $faculty,
+    int $morningEnd,
+    int $eveningStart,
+    array $facultyAvail,
+    array $subjectWeeklyCount,
+    int $maxWeeklyDuringGapFill,
+    array $leastPrefSubjects
+): bool {
+    if (!empty($timetable[$sectionKey][$day]["hour$hour"])) return false;
+    if (!empty($faculty) && isset($faculty_hour_section[$day][$hour][$faculty])) return false;
+    if (!empty($faculty) && (!isset($facultyAvail[$faculty][$day][$hour]) || !$facultyAvail[$faculty][$day][$hour])) return false;
+    if (!subjectSessionCompatible($timetable, $sectionKey, $day, $subject, $hour, $morningEnd, $eveningStart)) return false;
+
+    // LEAST-PREFERENCE SUBJECTS ARE NOT ALLOWED IN GAP-FILL
+    if (in_array($subject, $leastPrefSubjects, true)) return false;
+
+    $allowedWeekly = $maxWeeklyDuringGapFill;
+    if (($subjectWeeklyCount[$subject] ?? 0) >= $allowedWeekly) return false;
+
+    $prev = $timetable[$sectionKey][$day]["hour" . ($hour - 1)] ?? '';
+    $next = $timetable[$sectionKey][$day]["hour" . ($hour + 1)] ?? '';
+    if (($hour > 1 && $prev === $subject) || ($hour < 7 && $next === $subject)) return false;
+
+    return true;
+}
+
+/**
+ * Allocate least-preference subjects exactly 4 times/week for this section
+ */
+function allocateLeastPreferenceSubjects(
+    string $sectionKey,
+    array $days,
+    int $hoursPerDay,
+    int $morningEnd,
+    int $eveningStart,
+    array &$timetable,
+    array &$faculty_hour_section,
+    array &$facultyAvail,
+    array &$sectionAvail,
+    array &$subjectUsageWeekly,
+    array $subjectAllocations,
+    array $leastPrefSubjects,
+    int $maxDailySubject
+) {
+    $subjectFacultyMap = [];
+    foreach ($subjectAllocations as $s) $subjectFacultyMap[$s['subject']] = $s['faculty'];
+
+    $toAllocate = [];
+    foreach ($leastPrefSubjects as $lp) {
+        if (isset($subjectFacultyMap[$lp])) {
+            $toAllocate[] = $lp;
+            if (!isset($subjectUsageWeekly[$lp])) $subjectUsageWeekly[$lp] = 0;
+        }
+    }
+
+    if (empty($toAllocate)) return;
+
+    foreach ($toAllocate as $sub) {
+        $target = $GLOBALS['leastPrefWeeklyCap'];
+        while (($subjectUsageWeekly[$sub] ?? 0) < $target) {
+            $placedThisIteration = false;
+
+            $slots = [];
+            foreach ($days as $day) {
+                for ($h = 1; $h <= $hoursPerDay; $h++) {
+                    if (empty($timetable[$sectionKey][$day]["hour$h"])) {
+                        $slots[] = ['day'=>$day, 'hour'=>$h];
+                    }
+                }
+            }
+
+            if (empty($slots)) break;
+
+            $dailyCount = [];
+            foreach ($days as $d) {
+                $dailyCount[$d] = 0;
+                for ($hh = 1; $hh <= $hoursPerDay; $hh++) {
+                    if (($timetable[$sectionKey][$d]["hour$hh"] ?? '') === $sub) $dailyCount[$d]++;
+                }
+            }
+            usort($slots, function($a, $b) use ($dailyCount) {
+                $da = $dailyCount[$a['day']] ?? 0;
+                $db = $dailyCount[$b['day']] ?? 0;
+                if ($da === $db) return $a['hour'] <=> $b['hour'];
+                return $da <=> $db;
+            });
+
+            foreach ($slots as $slot) {
+                $day = $slot['day']; $h = $slot['hour'];
+                $dayCount = 0;
+                for ($hh = 1; $hh <= $hoursPerDay; $hh++) {
+                    if (($timetable[$sectionKey][$day]["hour$hh"] ?? '') === $sub) $dayCount++;
+                }
+                if ($dayCount >= $maxDailySubject) continue;
+
+                if (!subjectSessionCompatible($timetable, $sectionKey, $day, $sub, $h, $morningEnd, $eveningStart)) continue;
+                $prev = $timetable[$sectionKey][$day]["hour" . ($h - 1)] ?? '';
+                $next = $timetable[$sectionKey][$day]["hour" . ($h + 1)] ?? '';
+                if (($h > 1 && $prev === $sub) || ($h < $hoursPerDay && $next === $sub)) continue;
+
+                $fac = $subjectFacultyMap[$sub] ?? '';
+                $faculty_ok = true;
+                if (!empty($fac) && $fac !== 'Unassigned') {
+                    if (isset($faculty_hour_section[$day][$h][$fac])) $faculty_ok = false;
+                    if (!isset($facultyAvail[$fac][$day][$h]) || !$facultyAvail[$fac][$day][$h]) $faculty_ok = false;
+                }
+
+                if (!$faculty_ok) continue;
+
+                $timetable[$sectionKey][$day]["hour$h"] = $sub;
+                if (!empty($fac) && $fac !== 'Unassigned') {
+                    $faculty_hour_section[$day][$h][$fac] = $sectionKey;
+                    $facultyAvail[$fac][$day][$h] = false;
+                }
+                $sectionAvail[$sectionKey][$day][$h] = false;
+                $subjectUsageWeekly[$sub] = ($subjectUsageWeekly[$sub] ?? 0) + 1;
+                $placedThisIteration = true;
+                break;
+            }
+
+            if ($placedThisIteration) continue;
+
+            foreach ($slots as $slot) {
+                $day = $slot['day']; $h = $slot['hour'];
+                $dayCount = 0;
+                for ($hh = 1; $hh <= $hoursPerDay; $hh++) {
+                    if (($timetable[$sectionKey][$day]["hour$hh"] ?? '') === $sub) $dayCount++;
+                }
+                if ($dayCount >= $maxDailySubject) continue;
+
+                if (!subjectSessionCompatible($timetable, $sectionKey, $day, $sub, $h, $morningEnd, $eveningStart)) continue;
+                $prev = $timetable[$sectionKey][$day]["hour" . ($h - 1)] ?? '';
+                $next = $timetable[$sectionKey][$day]["hour" . ($h + 1)] ?? '';
+                if (($h > 1 && $prev === $sub) || ($h < $hoursPerDay && $next === $sub)) continue;
+
+                $timetable[$sectionKey][$day]["hour$h"] = $sub;
+                $sectionAvail[$sectionKey][$day][$h] = false;
+                $subjectUsageWeekly[$sub] = ($subjectUsageWeekly[$sub] ?? 0) + 1;
+                $placedThisIteration = true;
+                break;
+            }
+
+            if ($placedThisIteration) continue;
+
+            foreach ($slots as $slot) {
+                $day = $slot['day']; $h = $slot['hour'];
+                $dayCount = 0;
+                for ($hh = 1; $hh <= $hoursPerDay; $hh++) {
+                    if (($timetable[$sectionKey][$day]["hour$hh"] ?? '') === $sub) $dayCount++;
+                }
+                if ($dayCount >= $maxDailySubject) continue;
+
+                if (!subjectSessionCompatible($timetable, $sectionKey, $day, $sub, $h, $morningEnd, $eveningStart)) continue;
+
+                $fac = $subjectFacultyMap[$sub] ?? '';
+                $reserveFaculty = false;
+                if (!empty($fac) && $fac !== 'Unassigned' && isset($facultyAvail[$fac][$day][$h]) && $facultyAvail[$fac][$day][$h] && !isset($faculty_hour_section[$day][$h][$fac])) {
+                    $reserveFaculty = true;
+                }
+
+                $timetable[$sectionKey][$day]["hour$h"] = $sub;
+                if ($reserveFaculty) {
+                    $faculty_hour_section[$day][$h][$fac] = $sectionKey;
+                    $facultyAvail[$fac][$day][$h] = false;
+                }
+                $sectionAvail[$sectionKey][$day][$h] = false;
+                $subjectUsageWeekly[$sub] = ($subjectUsageWeekly[$sub] ?? 0) + 1;
+                $placedThisIteration = true;
+                break;
+            }
+
+            if (!$placedThisIteration) break;
+        }
+        
+        // ENSURE EXACTLY 4 ALLOCATIONS - REMOVE EXCESS IF ANY
+        while (($subjectUsageWeekly[$sub] ?? 0) > $target) {
+            $removed = false;
+            foreach ($days as $day) {
+                for ($h = 1; $h <= $hoursPerDay; $h++) {
+                    if (($timetable[$sectionKey][$day]["hour$h"] ?? '') === $sub) {
+                        $timetable[$sectionKey][$day]["hour$h"] = '';
+                        $sectionAvail[$sectionKey][$day][$h] = true;
+                        
+                        $fac = $subjectFacultyMap[$sub] ?? '';
+                        if (!empty($fac) && $fac !== 'Unassigned' && isset($faculty_hour_section[$day][$h][$fac])) {
+                            unset($faculty_hour_section[$day][$h][$fac]);
+                            $facultyAvail[$fac][$day][$h] = true;
+                        }
+                        
+                        $subjectUsageWeekly[$sub]--;
+                        $removed = true;
+                        break 2;
+                    }
+                }
+            }
+            if (!$removed) break;
+        }
+    }
+}
+
+/** ---------------------- FETCH MASTER DATA ---------------------- */
+$labRooms = [];
+if ($res = $conn->query("SELECT TRIM(lab_room_name) AS lab_room_name FROM lab_rooms ORDER BY lab_room_name ASC")) {
+    while ($row = $res->fetch_assoc()) {
+        $labRooms[] = $row['lab_room_name'];
+    }
+    $res->free();
+}
+
+$facultyList = [];
+
+$facQ1 = $conn->query("SELECT DISTINCT TRIM(employee_name) AS employee_name FROM subject_allocate");
+if ($facQ1) {
+    while ($r = $facQ1->fetch_assoc()) {
+        $n = trim($r['employee_name'] ?? '');
+        if ($n !== '') $facultyList[] = $n;
+    }
+    $facQ1->free();
+}
+
+$facQ2 = $conn->query("SELECT DISTINCT TRIM(employee_name) AS employee_name FROM lab_allocate");
+if ($facQ2) {
+    while ($r = $facQ2->fetch_assoc()) {
+        $n = trim($r['employee_name'] ?? '');
+        if ($n !== '') $facultyList[] = $n;
+    }
+    $facQ2->free();
+}
+$facultyList = array_values(array_unique($facultyList));
+
+$leastPrefSubjects = [];
+$lpRes = $conn->query("SELECT TRIM(subject_name) AS subject FROM least_preference_subjects");
+if ($lpRes) {
+    while ($r = $lpRes->fetch_assoc()) {
+        $s = trim($r['subject'] ?? '');
+        if ($s !== '') $leastPrefSubjects[] = $s;
+    }
+    $lpRes->free();
+}
+$leastPrefSubjects = array_values(array_unique($leastPrefSubjects));
+
+$allSections = [];
+$allSecRes = $conn->query("SELECT DISTINCT TRIM(year) AS year, TRIM(course) AS course, TRIM(branch) AS branch, sec1, sec2, sec3, sec4, sec5, sec6, sec7, sec8 FROM section_details");
+if ($allSecRes) {
+    while ($r = $allSecRes->fetch_assoc()) {
+        for ($i = 1; $i <= 8; $i++) {
+            $s = trim($r["sec$i"] ?? '');
+            if ($s !== '') {
+                $k = buildSectionKey($r['year'], $r['course'], $r['branch'], $s);
+                if (!in_array($k, $allSections, true)) $allSections[] = $k;
+            }
+        }
+    }
+    $allSecRes->free();
+}
+
+/** ------------------ GLOBAL AVAILABILITY GRIDS (FIXED) ------------------ */
+$facultyAvail = initializeAvailability($facultyList, $days, $hoursPerDay);
+$sectionAvail = initializeAvailability($allSections, $days, $hoursPerDay);
+$roomAvail = initializeAvailability($labRooms, $days, $hoursPerDay);
+
+$faculty_hour_section = [];
+
+/** ------------------ PROCESS EACH YEAR-COURSE-BRANCH ------------------ */
+$ycbRes = $conn->query("SELECT DISTINCT TRIM(year) AS year, TRIM(course) AS course, TRIM(branch) AS branch FROM section_details");
+if (!$ycbRes) {
+    die("Failed reading section_details: " . $conn->error);
+}
+
+// Store timetable data for saving to database
+$timetableData = [];
+
+while ($ycb = $ycbRes->fetch_assoc()) {
+    $year   = $ycb['year'];
+    $course = $ycb['course'];
+    $branch = $ycb['branch'];
+
+    echo "<h1 style='background:#f3f3f3;padding:8px;'>Year: " . htmlspecialchars($year) . " — Course: " . htmlspecialchars($course) . " — Branch: " . htmlspecialchars($branch) . "</h1>";
+
+    $sections = [];
+    $secRes = $conn->query("
+        SELECT sec1,sec2,sec3,sec4,sec5,sec6,sec7,sec8
+        FROM section_details
+        WHERE TRIM(year)='" . $conn->real_escape_string($year) . "'
+          AND TRIM(course)='" . $conn->real_escape_string($course) . "'
+          AND TRIM(branch)='" . $conn->real_escape_string($branch) . "'
+    ");
+    if ($secRes) {
+        while ($r = $secRes->fetch_assoc()) {
+            for ($i = 1; $i <= 8; $i++) {
+                $s = trim($r["sec$i"] ?? '');
+                if ($s !== '') {
+                    $k = buildSectionKey($year, $course, $branch, $s);
+                    if (!in_array($k, $sections, true)) $sections[] = $k;
+                }
+            }
+        }
+        $secRes->free();
+    }
+    if (empty($sections)) continue;
+
+    /** ----------------- PER SECTION SCHEDULING ----------------- */
+    foreach ($sections as $sectionKey) {
+        [$yDisp, $cDisp, $bDisp, $secDisp] = explode('|', $sectionKey);
+
+        $timetable = [];
+        foreach ($days as $d) {
+            for ($h = 1; $h <= $hoursPerDay; $h++) {
+                $timetable[$sectionKey][$d]["hour$h"] = "";
+            }
+        }
+
+        $sectionLabs = [];
+        $labFacultyMap = [];
+        $labFixedSession = [];
+
+        $labRes = $conn->query("
+            SELECT TRIM(lab) AS lab, TRIM(employee_name) AS employee_name,
+                   TRIM(section_1) AS section_1, TRIM(section_2) AS section_2, TRIM(section_3) AS section_3,
+                   TRIM(section_4) AS section_4, TRIM(section_5) AS section_5, TRIM(section_6) AS section_6,
+                   TRIM(section_7) AS section_7, TRIM(section_8) AS section_8
+            FROM lab_allocate
+            WHERE TRIM(year)='" . $conn->real_escape_string($year) . "'
+              AND TRIM(course)='" . $conn->real_escape_string($course) . "'
+        ");
+        if ($labRes) {
+            while ($r = $labRes->fetch_assoc()) {
+                $labName = trim($r['lab'] ?? '');
+                $facName = trim($r['employee_name'] ?? '');
+                if ($labName === '') continue;
+                for ($i = 1; $i <= 8; $i++) {
+                    $sec = trim($r["section_$i"] ?? '');
+                    if ($sec === '') continue;
+                    $candidate = buildSectionKey($year, $course, $branch, $sec);
+                    if ($candidate === $sectionKey) {
+                        $sectionLabs[] = ['lab_name'=>$labName, 'faculty'=>$facName];
+                        $labFacultyMap[$labName] = $facName;
+                        break;
+                    }
+                }
+            }
+            $labRes->free();
+        }
+
+        $specialHoursBySection = [];
+        $specialFacultyMap = [];
+        $spRes = $conn->query("
+            SELECT TRIM(special_hour) AS special_hour, TRIM(employee_name) AS employee_name,
+                   TRIM(section_1) AS section_1, TRIM(section_2) AS section_2, TRIM(section_3) AS section_3
+            FROM special_hours_allocate
+            WHERE TRIM(year)='" . $conn->real_escape_string($year) . "'
+              AND TRIM(course)='" . $conn->real_escape_string($course) . "'
+        ");
+        if ($spRes) {
+            while ($r = $spRes->fetch_assoc()) {
+                $sh = strtoupper(trim($r['special_hour'] ?? ''));
+                $fac = trim($r['employee_name'] ?? '');
+                if ($sh === '') continue;
+                for ($i = 1; $i <= 3; $i++) {
+                    $sec = trim($r["section_$i"] ?? '');
+                    if ($sec === '') continue;
+                    $candidate = buildSectionKey($year, $course, $branch, $sec);
+                    if ($candidate === $sectionKey) {
+                        $specialHoursBySection[] = ['special_hour'=>$sh, 'faculty'=>$fac];
+                        if ($sh === 'COUN' && $fac !== '') $specialFacultyMap[$sh] = $fac;
+                    }
+                }
+            }
+            $spRes->free();
+        }
+
+        if (empty($specialHoursBySection)) {
+            $res2 = $conn->query("
+                SELECT hour1,hour2,hour3
+                FROM special_hours
+                WHERE TRIM(year)='" . $conn->real_escape_string($year) . "'
+                  AND TRIM(course)='" . $conn->real_escape_string($course) . "'
+                  AND TRIM(branch)='" . $conn->real_escape_string($branch) . "'
+                LIMIT 1
+            ");
+            if ($res2 && $row2 = $res2->fetch_assoc()) {
+                foreach ($row2 as $sh) {
+                    $sh = strtoupper(trim($sh ?? ''));
+                    if ($sh !== '') $specialHoursBySection[] = ['special_hour'=>$sh, 'faculty'=>'Unassigned'];
+                }
+                $res2->free();
+            }
+        }
+
+        $subjectAllocations = [];
+        $subjectFacultyMap = [];
+        $subRes = $conn->query("
+            SELECT TRIM(subject) AS subject, TRIM(employee_name) AS employee_name,
+                   TRIM(section_1) AS section_1, TRIM(section_2) AS section_2, TRIM(section_3) AS section_3
+            FROM subject_allocate
+            WHERE TRIM(year)='" . $conn->real_escape_string($year) . "'
+              AND TRIM(course)='" . $conn->real_escape_string($course) . "'
+        ");
+        if ($subRes) {
+            while ($r = $subRes->fetch_assoc()) {
+                $subName = trim($r['subject'] ?? '');
+                $facName = trim($r['employee_name'] ?? '');
+                if ($subName === '') continue;
+                for ($i = 1; $i <= 3; $i++) {
+                    $sec = trim($r["section_$i"] ?? '');
+                    if ($sec === '') continue;
+                    $candidate = buildSectionKey($year, $course, $branch, $sec);
+                    if ($candidate === $sectionKey) {
+                        $subjectAllocations[] = ['subject'=>$subName, 'faculty'=>$facName];
+                        $subjectFacultyMap[$subName] = $facName;
+                        break;
+                    }
+                }
+            }
+            $subRes->free();
+        }
+
+        $detRes = $conn->query("
+            SELECT sub1,sub2,sub3,sub4,sub5,sub6,sub7,sub8
+            FROM subject_details
+            WHERE TRIM(year)='" . $conn->real_escape_string($year) . "'
+              AND TRIM(course)='" . $conn->real_escape_string($course) . "'
+              AND TRIM(branch)='" . $conn->real_escape_string($branch) . "'
+            LIMIT 1
+        ");
+        if ($detRes && $det = $detRes->fetch_assoc()) {
+            foreach ($det as $s) {
+                $s = trim($s ?? '');
+                if ($s !== '' && !isset($subjectFacultyMap[$s])) {
+                    $subjectAllocations[] = ['subject'=>$s, 'faculty'=>'Unassigned'];
+                    $subjectFacultyMap[$s] = 'Unassigned';
+                }
+            }
+            $detRes->free();
+        }
+
+        $subjectUsageWeekly = [];
+        foreach ($subjectAllocations as $it) {
+            $subjectUsageWeekly[$it['subject']] = 0;
+        }
+
+        /** ------------------- LAB ASSIGNMENT ------------------- */
+        $labAssignedThisWeek = [];
+
+        foreach ($sectionLabs as $labEntry) {
+            $labName = $labEntry['lab_name'];
+            $labFac  = $labEntry['faculty'];
+            $assigned = false;
+
+            if (!empty($labAssignedThisWeek[$labName])) continue;
+
+            foreach ($labRooms as $room) {
+                if ($assigned) break;
+                foreach ($days as $day) {
+                    if ($assigned) break;
+
+                    $sessions = ['M','E'];
+                    if (isset($labFixedSession[$labName])) $sessions = [$labFixedSession[$labName]];
+
+                    foreach ($sessions as $session) {
+                        if ($assigned) break;
+                        $startH = ($session === 'M') ? 1 : $eveningStart;
+                        $endH   = ($session === 'M') ? $morningEnd : $hoursPerDay;
+
+                        for ($len = $maxLabBlock; $len >= $minLabBlock; $len--) {
+                            if ($assigned) break;
+                            for ($sH = $startH; $sH <= $endH - $len + 1; $sH++) {
+                                $ok = true;
+
+                                // Check if lab fits entirely in one session
+                                $endHour = $sH + $len - 1;
+                                $startSession = hourSession($sH, $morningEnd, $eveningStart);
+                                $endSession = hourSession($endHour, $morningEnd, $eveningStart);
+                                if ($startSession !== $endSession) continue;
+
+                                for ($off = 0; $off < $len; $off++) {
+                                    $hh = $sH + $off;
+                                    if (!isset($roomAvail[$room][$day][$hh]) || !$roomAvail[$room][$day][$hh]) { $ok = false; break; }
+                                    if (!empty($labFac) && (!isset($facultyAvail[$labFac][$day][$hh]) || !$facultyAvail[$labFac][$day][$hh])) { $ok = false; break; }
+                                    if (!isset($sectionAvail[$sectionKey][$day][$hh]) || !$sectionAvail[$sectionKey][$day][$hh]) { $ok = false; break; }
+                                    if (!empty($timetable[$sectionKey][$day]["hour$hh"])) { $ok = false; break; }
+                                }
+                                if (!$ok) continue;
+
+                                for ($off = 0; $off < $len; $off++) {
+                                    $hh = $sH + $off;
+                                    $timetable[$sectionKey][$day]["hour$hh"] = "{$labName} (Lab) [$room]";
+                                    $roomAvail[$room][$day][$hh] = false;
+                                    if (!empty($labFac)) {
+                                        $facultyAvail[$labFac][$day][$hh] = false;
+                                        $faculty_hour_section[$day][$hh][$labFac] = $sectionKey;
+                                    }
+                                    $sectionAvail[$sectionKey][$day][$hh] = false;
+                                }
+
+                                $labFixedSession[$labName] = $session;
+                                $labAssignedThisWeek[$labName] = true;
+                                $assigned = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (!$assigned) {
+                echo "<b style='color:red;'>Warning: Could not assign lab " . htmlspecialchars($labName) . " for section " . htmlspecialchars($secDisp) . "</b><br>";
+            }
+        }
+
+        /** ------------------- SPECIAL HOURS ------------------- */
+        $desiredOrder = ['COUN', 'SPORTS', 'LIBRARY'];
+        $assignedSpecialTypes = [];
+
+        foreach ($desiredOrder as $stype) {
+            foreach ($days as $day) {
+                if (in_array($stype, $assignedSpecialTypes, true)) break;
+
+                $lastHourKey = "hour{$hoursPerDay}";
+                if (!empty($timetable[$sectionKey][$day][$lastHourKey])) continue;
+
+                $labDay = false;
+                for ($h = 1; $h <= $hoursPerDay; $h++) {
+                    $slot = $timetable[$sectionKey][$day]["hour$h"] ?? '';
+                    if ($slot && strpos($slot, "(Lab)") !== false) { $labDay = true; break; }
+                }
+                if ($labDay) continue;
+
+                $entry = null; $fac = '';
+                foreach ($specialHoursBySection as $sp) {
+                    if (strtoupper($sp['special_hour']) === $stype) { $entry = $sp; break; }
+                }
+                if (!$entry) continue;
+
+                $fac = trim($entry['faculty'] ?? '');
+                if ($fac !== '') {
+                    if (isset($faculty_hour_section[$day][$hoursPerDay][$fac])) continue;
+                    if (!isset($facultyAvail[$fac][$day][$hoursPerDay]) || !$facultyAvail[$fac][$day][$hoursPerDay]) continue;
+                }
+
+                $timetable[$sectionKey][$day][$lastHourKey] = $stype;
+                if ($fac !== '') {
+                    $faculty_hour_section[$day][$hoursPerDay][$fac] = $sectionKey;
+                    $facultyAvail[$fac][$day][$hoursPerDay] = false;
+                    $specialFacultyMap[$stype] = $fac;
+                }
+                $sectionAvail[$sectionKey][$day][$hoursPerDay] = false;
+                $assignedSpecialTypes[] = $stype;
+                break;
+            }
+        }
+
+        /** ------------------- LEAST-PREFERENCE ALLOCATION ------------------- */
+        allocateLeastPreferenceSubjects(
+            $sectionKey,
+            $days,
+            $hoursPerDay,
+            $morningEnd,
+            $eveningStart,
+            $timetable,
+            $faculty_hour_section,
+            $facultyAvail,
+            $sectionAvail,
+            $subjectUsageWeekly,
+            $subjectAllocations,
+            $leastPrefSubjects,
+            $maxDailySubject
+        );
+
+        /** ------------------- THEORY ASSIGNMENT: MAIN PASS ------------------- */
+        $subjectList = $subjectAllocations;
+
+        $maxAttempts = 120;
+        for ($attempt = 0; $attempt < $maxAttempts; $attempt++) {
+            $allFilled = true;
+
+            foreach ($days as $day) {
+                $subjectUsageDay = [];
+                for ($h = 1; $h <= $hoursPerDay; $h++) {
+                    $val = $timetable[$sectionKey][$day]["hour$h"] ?? '';
+                    if ($val !== '' && strpos($val, "(Lab)") === false && !in_array($val, ['COUN','SPORTS','LIBRARY'], true)) {
+                        $subjectUsageDay[$val] = ($subjectUsageDay[$val] ?? 0) + 1;
+                    }
+                }
+
+                for ($h = 1; $h <= $hoursPerDay; $h++) {
+                    if (!empty($timetable[$sectionKey][$day]["hour$h"])) continue;
+                    $allFilled = false;
+
+                    usort($subjectList, function($a, $b) use ($subjectUsageWeekly) {
+                        return ($subjectUsageWeekly[$a['subject']] ?? 0) <=> ($subjectUsageWeekly[$b['subject']] ?? 0);
+                    });
+
+                    foreach ($subjectList as $it) {
+                        $sub = $it['subject'];
+                        $fac = $it['faculty'];
+
+                        // Skip least-preference subjects in main allocation (they're already allocated exactly 4 times)
+                        if (in_array($sub, $leastPrefSubjects, true)) continue;
+
+                        if (canAssignSubjectStrict(
+                            $sectionKey, $day, $h, $sub, $timetable, $faculty_hour_section, $fac,
+                            $subjectUsageDay, $subjectUsageWeekly,
+                            $maxDailySubject, $maxWeeklySubject,
+                            $morningEnd, $eveningStart,
+                            $facultyAvail,
+                            $leastPrefSubjects
+                        )) {
+                            $timetable[$sectionKey][$day]["hour$h"] = $sub;
+                            if (!empty($fac) && $fac !== 'Unassigned') {
+                                $faculty_hour_section[$day][$h][$fac] = $sectionKey;
+                                $facultyAvail[$fac][$day][$h] = false;
+                            }
+                            $sectionAvail[$sectionKey][$day][$h] = false;
+                            $subjectUsageDay[$sub] = ($subjectUsageDay[$sub] ?? 0) + 1;
+                            $subjectUsageWeekly[$sub] = ($subjectUsageWeekly[$sub] ?? 0) + 1;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if ($allFilled) break;
+        }
+
+        /** ------------------- GAP FILLING ------------------- */
+        $maxIterations = 50;
+        $iteration = 0;
+        $filledAll = false;
+
+        while (!$filledAll && $iteration < $maxIterations) {
+            $iteration++;
+            $filledAll = true;
+
+            usort($subjectList, function($a, $b) use ($subjectUsageWeekly) {
+                return ($subjectUsageWeekly[$a['subject']] ?? 0) <=> ($subjectUsageWeekly[$b['subject']] ?? 0);
+            });
+
+            foreach ($days as $day) {
+                $subjectUsageDayForDay = [];
+                for ($h = 1; $h <= $hoursPerDay; $h++) {
+                    $val = $timetable[$sectionKey][$day]["hour$h"] ?? '';
+                    if ($val !== '' && strpos($val, "(Lab)") === false && !in_array($val, ['COUN','SPORTS','LIBRARY'], true)) {
+                        $subjectUsageDayForDay[$val] = ($subjectUsageDayForDay[$val] ?? 0) + 1;
+                    }
+                }
+
+                for ($h = 1; $h <= $hoursPerDay; $h++) {
+                    if (!empty($timetable[$sectionKey][$day]["hour$h"])) continue;
+                    $filledAll = false;
+                    $placed = false;
+
+                    foreach ($subjectList as $it) {
+                        $sub = $it['subject'];
+                        $fac = $it['faculty'];
+
+                        // LEAST-PREFERENCE SUBJECTS ARE NOT ALLOWED IN GAP-FILL
+                        if (in_array($sub, $leastPrefSubjects, true)) continue;
+
+                        $allowedWeekly = $maxWeeklyDuringGapFill;
+                        if (($subjectUsageWeekly[$sub] ?? 0) >= $allowedWeekly) continue;
+
+                        if (($subjectUsageDayForDay[$sub] ?? 0) >= $maxDailySubject) continue;
+
+                        if (canAssignSubjectForGap(
+                            $sectionKey, $day, $h, $sub, $timetable, $faculty_hour_section, $fac,
+                            $morningEnd, $eveningStart, $facultyAvail,
+                            $subjectUsageWeekly, $maxWeeklyDuringGapFill, $leastPrefSubjects
+                        )) {
+                            $timetable[$sectionKey][$day]["hour$h"] = $sub;
+                            if (!empty($fac) && $fac !== 'Unassigned') {
+                                $faculty_hour_section[$day][$h][$fac] = $sectionKey;
+                                $facultyAvail[$fac][$day][$h] = false;
+                            }
+                            $sectionAvail[$sectionKey][$day][$h] = false;
+                            $subjectUsageWeekly[$sub] = ($subjectUsageWeekly[$sub] ?? 0) + 1;
+                            $subjectUsageDayForDay[$sub] = ($subjectUsageDayForDay[$sub] ?? 0) + 1;
+                            $placed = true;
+                            break;
+                        }
+                    }
+
+                    if (!$placed) {
+                        foreach ($subjectList as $it) {
+                            $sub = $it['subject'];
+                            $fac = $it['faculty'];
+
+                            // LEAST-PREFERENCE SUBJECTS ARE NOT ALLOWED IN GAP-FILL
+                            if (in_array($sub, $leastPrefSubjects, true)) continue;
+
+                            $allowedWeekly = $maxWeeklyDuringGapFill;
+                            if (($subjectUsageWeekly[$sub] ?? 0) >= $allowedWeekly) continue;
+
+                            if (!empty($fac) && $fac !== 'Unassigned') {
+                                if (isset($faculty_hour_section[$day][$h][$fac])) continue;
+                                if (!isset($facultyAvail[$fac][$day][$h]) || !$facultyAvail[$fac][$day][$h]) continue;
+                            }
+
+                            $timetable[$sectionKey][$day]["hour$h"] = $sub;
+                            if (!empty($fac) && $fac !== 'Unassigned') {
+                                $faculty_hour_section[$day][$h][$fac] = $sectionKey;
+                                $facultyAvail[$fac][$day][$h] = false;
+                            }
+                            $sectionAvail[$sectionKey][$day][$h] = false;
+                            $subjectUsageWeekly[$sub] = ($subjectUsageWeekly[$sub] ?? 0) + 1;
+                            $placed = true;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        /** ------------------- FINAL FALLBACK ------------------- */
+        foreach ($days as $day) {
+            $subjectUsageDayForDay = [];
+            for ($h = 1; $h <= $hoursPerDay; $h++) {
+                $val = $timetable[$sectionKey][$day]["hour$h"] ?? '';
+                if ($val !== '' && strpos($val, "(Lab)") === false && !in_array($val, ['COUN','SPORTS','LIBRARY'], true)) {
+                    $subjectUsageDayForDay[$val] = ($subjectUsageDayForDay[$val] ?? 0) + 1;
+                }
+            }
+
+            for ($h = 1; $h <= $hoursPerDay; $h++) {
+                if (!empty($timetable[$sectionKey][$day]["hour$h"])) continue;
+
+                // Find subject with least allocations across the schedule
+                $leastAllocatedSubject = '';
+                $minAllocations = PHP_INT_MAX;
+                
+                foreach ($subjectAllocations as $it) {
+                    $s = $it['subject'];
+                    // LEAST-PREFERENCE SUBJECTS ARE NOT ALLOWED IN FALLBACK
+                    if (in_array($s, $leastPrefSubjects, true)) continue;
+                    
+                    $allocCount = $subjectUsageWeekly[$s] ?? 0;
+                    
+                    if ($allocCount < $minAllocations) {
+                        $minAllocations = $allocCount;
+                        $leastAllocatedSubject = $s;
+                    }
+                }
+                
+                if (!empty($leastAllocatedSubject)) {
+                    $timetable[$sectionKey][$day]["hour$h"] = $leastAllocatedSubject;
+                    $subjectUsageWeekly[$leastAllocatedSubject] = ($subjectUsageWeekly[$leastAllocatedSubject] ?? 0) + 1;
+                    $subjectUsageDayForDay[$leastAllocatedSubject] = ($subjectUsageDayForDay[$leastAllocatedSubject] ?? 0) + 1;
+                } else {
+                    // If no non-least preference subject found, use any subject except least-preference
+                    foreach ($subjectAllocations as $it) {
+                        $s = $it['subject'];
+                        if (in_array($s, $leastPrefSubjects, true)) continue;
+                        $allocCount = $subjectUsageWeekly[$s] ?? 0;
+                        
+                        if ($allocCount < $minAllocations) {
+                            $minAllocations = $allocCount;
+                            $leastAllocatedSubject = $s;
+                        }
+                    }
+                    
+                    if (!empty($leastAllocatedSubject)) {
+                        $timetable[$sectionKey][$day]["hour$h"] = $leastAllocatedSubject;
+                        $subjectUsageWeekly[$leastAllocatedSubject] = ($subjectUsageWeekly[$leastAllocatedSubject] ?? 0) + 1;
+                        $subjectUsageDayForDay[$leastAllocatedSubject] = ($subjectUsageDayForDay[$leastAllocatedSubject] ?? 0) + 1;
+                    } else {
+                        $timetable[$sectionKey][$day]["hour$h"] = "";
+                    }
+                }
+            }
+        }
+
+        // Store timetable data for database saving
+        $timetableData[$sectionKey] = [
+            'timetable' => $timetable[$sectionKey],
+            'year' => $yDisp,
+            'course' => $cDisp,
+            'branch' => $bDisp,
+            'section' => $secDisp,
+            'subjectFacultyMap' => $subjectFacultyMap,
+            'labFacultyMap' => $labFacultyMap,
+            'specialFacultyMap' => $specialFacultyMap
+        ];
+
+        /** ------------------- OUTPUT TIMETABLE ------------------- */
+        echo "<h3>Section: " . htmlspecialchars($secDisp) . " (Year: " . htmlspecialchars($yDisp) . ", Course: " . htmlspecialchars($cDisp) . ", Branch: " . htmlspecialchars($bDisp) . ")</h3>";
+
+        echo "<table border='1' cellpadding='6' cellspacing='0' style='border-collapse:collapse; min-width:920px;'>";
+        echo "<thead><tr><th>Day</th>";
+        for ($h = 1; $h <= $morningEnd; $h++) echo "<th>Hour $h</th>";
+        echo "<th style='background:#f8f8f8;'>Lunch</th>";
+        for ($h = $eveningStart; $h <= $hoursPerDay; $h++) echo "<th>Hour $h</th>";
+        echo "</tr></thead><tbody>";
+
+        foreach ($days as $day) {
+            echo "<tr>";
+            echo "<td><b>" . htmlspecialchars($day) . "</b></td>";
+
+            for ($h = 1; $h <= $morningEnd; $h++) {
+                $v = $timetable[$sectionKey][$day]["hour$h"] ?? '';
+                echo "<td>" . htmlspecialchars($v) . "</td>";
+            }
+
+            echo "<td style='text-align:center;background:#f8f8f8;'>—</td>";
+
+            for ($h = $eveningStart; $h <= $hoursPerDay; $h++) {
+                $v = $timetable[$sectionKey][$day]["hour$h"] ?? '';
+                echo "<td>" . htmlspecialchars($v) . "</td>";
+            }
+            echo "</tr>";
+        }
+
+        echo "</tbody></table><br>";
+
+        echo "<h4>Faculty Mapping:</h4><ul>";
+        foreach ($subjectFacultyMap as $s => $f) {
+            echo "<li>" . htmlspecialchars($s) . " — " . htmlspecialchars($f) . "</li>";
+        }
+        foreach ($labFacultyMap as $l => $f) {
+            echo "<li>" . htmlspecialchars($l) . " (Lab) — " . htmlspecialchars($f) . "</li>";
+        }
+        foreach ($specialFacultyMap as $sh => $f) {
+            echo "<li>" . htmlspecialchars($sh) . " — " . htmlspecialchars($f) . "</li>";
+        }
+        echo "</ul><hr>";
+    }
+}
+
+// Add buttons for saving and resetting
+echo '<form method="post" style="margin: 20px 0;">';
+echo '<input type="submit" name="save_timetable" value="Save Timetable to Database" style="padding: 10px 20px; margin-right: 10px; background-color: #4CAF50; color: white; border: none; border-radius: 4px; cursor: pointer;">';
+echo '<input type="submit" name="reset_timetable" value="Reset/Shuffle Timetable" style="padding: 10px 20px; background-color: #f44336; color: white; border: none; border-radius: 4px; cursor: pointer;">';
+echo '</form>';
+
+$conn->close();
+
+/**
+ * Save timetable to database
+ */
+function saveTimetableToDatabase($conn) {
+    global $timetableData, $days, $hoursPerDay;
+    
+    // First delete existing timetable data
+    $conn->query("DELETE FROM final_timetable");
+    
+    // Prepare insert statement
+    $stmt = $conn->prepare("INSERT INTO final_timetable (section, fname, day, hour1, hour2, hour3, hour4, hour5, hour6, hour7) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    
+    foreach ($timetableData as $sectionKey => $sectionData) {
+        $section = $sectionData['section'];
+        $subjectFacultyMap = $sectionData['subjectFacultyMap'];
+        $labFacultyMap = $sectionData['labFacultyMap'];
+        $specialFacultyMap = $sectionData['specialFacultyMap'];
+        $timetable = $sectionData['timetable'];
+        
+        foreach ($days as $day) {
+            if (isset($timetable[$day])) {
+                $hourValues = [];
+                for ($h = 1; $h <= $hoursPerDay; $h++) {
+                    $hourValues[] = $timetable[$day]["hour$h"] ?? '';
+                }
+                
+                // Determine faculty name for each day
+                $facultyName = 'Unassigned';
+                
+                // For each hour, try to find the faculty
+                for ($h = 1; $h <= $hoursPerDay; $h++) {
+                    $subject = $hourValues[$h-1];
+                    
+                    // Check if it's a lab
+                    if (strpos($subject, '(Lab)') !== false) {
+                        $labName = trim(explode('(', $subject)[0]);
+                        if (isset($labFacultyMap[$labName])) {
+                            $facultyName = $labFacultyMap[$labName];
+                            break;
+                        }
+                    } 
+                    // Check if it's a special hour
+                    elseif (in_array($subject, ['COUN', 'SPORTS', 'LIBRARY'])) {
+                        if (isset($specialFacultyMap[$subject])) {
+                            $facultyName = $specialFacultyMap[$subject];
+                            break;
+                        }
+                    }
+                    // Regular subject
+                    elseif (isset($subjectFacultyMap[$subject])) {
+                        $facultyName = $subjectFacultyMap[$subject];
+                        break;
+                    }
+                }
+                
+                // Insert into database
+                $stmt->bind_param("ssssssssss", 
+                    $section, $facultyName, $day,
+                    $hourValues[0], $hourValues[1], $hourValues[2], 
+                    $hourValues[3], $hourValues[4], $hourValues[5], $hourValues[6]);
+                $stmt->execute();
+            }
+        }
+    }
+    
+    $stmt->close();
+    echo "<p style='color: green; font-weight: bold;'>Timetable saved to database successfully!</p>";
+}
+
+/**
+ * Reset timetable in database
+ */
+function resetTimetableInDatabase($conn) {
+    $conn->query("DELETE FROM final_timetable");
+    echo "<p style='color: green; font-weight: bold;'>Timetable reset successfully! The page will refresh to generate a new timetable.</p>";
+}
+?>optimize this code

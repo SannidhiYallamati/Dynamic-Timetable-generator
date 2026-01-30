@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Select Sections</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f9f9f9;
+            margin: 0;
+            padding: 20px;
+            position: relative;
+        }
+
+        .top-buttons {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            display: flex;
+            gap: 20px;
+            align-items: center;
+        }
+
+        .top-buttons a {
+            text-decoration: none;
+            color: #3498db;
+            font-weight: bold;
+            text-align: center;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .top-buttons .icon {
+            font-size: 30px;
+        }
+
+        .top-buttons .label {
+            font-size: 14px;
+            margin-top: 5px;
+        }
+
+        .container {
+            max-width: 600px;
+            margin: 20px auto;
+            padding: 20px;
+            background-color: #fff;
+            border-radius: 8px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+        }
+
+        h1 {
+            color: #3498db;
+            text-align: center;
+            margin-bottom: 20px;
+            font-size: 1.8rem;
+        }
+
+        label {
+            font-weight: bold;
+            margin-bottom: 5px;
+            display: inline-block;
+        }
+
+        select, button {
+            width: 100%;
+            padding: 10px;
+            margin: 10px 0;
+            font-size: 16px;
+            border-radius: 5px;
+            border: 1px solid #ddd;
+            background-color: #fff;
+            transition: all 0.3s ease;
+        }
+
+        select:focus, button:focus {
+            outline: none;
+            border-color: #3498db;
+        }
+
+        button {
+            background-color: #3498db;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background-color: #2980b9;
+        }
+
+        #sectionsContainer {
+            margin-top: 15px;
+        }
+
+        #sectionsContainer label {
+            display: block;
+            font-size: 1rem;
+            margin: 5px 0;
+            padding-left: 20px;
+        }
+
+        #sectionsContainer input[type="checkbox"] {
+            margin-right: 10px;
+            vertical-align: middle;
+        }
+
+        .message {
+            font-size: 1.2rem;
+            color: #e74c3c;
+            text-align: center;
+            margin-top: 10px;
+        }
+
+        .back-button {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            text-decoration: none;
+            font-size: 16px;
+            color: #3498db;
+            font-weight: bold;
+            padding: 10px 20px;
+            border-radius: 5px;
+            background-color: #fff;
+            border: 1px solid #ddd;
+            transition: background-color 0.3s ease;
+        }
+
+        .back-button:hover {
+            background-color: #f1f1f1;
+        }
+    </style>
+    <script>
+        history.pushState(null, null, location.href);
+        window.onpopstate = function () {
+            history.go(1);
+        };
+
+        // Function to handle form submission and timetable generation
+        async function handleFormSubmit(e) {
+            e.preventDefault();
+
+            const formData = new FormData(form);
+            const response = await fetch('generate_timetable.php', { method: 'POST', body: formData });
+            const timetableHTML = await response.text();
+
+            // Replace the current page content with the generated timetable
+            document.body.innerHTML = timetableHTML;
+        }
+    </script>
+</head>
+<body>
+    <div class="top-buttons">
+        <a href="homepage.html">
+            <span class="icon">&#x1F3E0;</span> <!-- House icon for Home -->
+            <span class="label">Home</span>
+        </a>
+        <a href="admin_login.html">
+            <span class="icon">&#x23FB;</span> <!-- Power button icon for Logout -->
+            <span class="label">Logout</span>
+        </a>
+    </div>
+
+    <div class="container">
+        <h1>Select Sections</h1>
+        <form id="sectionForm" onsubmit="handleFormSubmit(event)">
+            <label for="year">Year:</label>
+            <select id="year" name="year" required>
+                <option value="">Select Year</option>
+                <option value="1st Year">1st Year</option>
+                <option value="2nd Year">2nd Year</option>
+                <option value="3rd Year">3rd Year</option>
+                <option value="4th Year">4th Year</option>
+            </select>
+
+            <label for="course">Select Course:</label>
+            <select name="course" id="course" required>
+                <option value="" disabled selected>Select Course</option>
+                <option value="BTech">B.Tech</option>
+                <option value="MTech">M.Tech</option>
+                <option value="BSc">B.Sc</option>
+                <option value="MSc">M.Sc</option>
+                <option value="MCA">MCA</option>
+            </select><br>
+
+            <label for="branch">Select Branch:</label>
+            <select name="branch" id="branch" required>
+                <option value="" disabled selected>Select Branch</option>
+                <option value="CSE">Computer Science Engineering (CSE)</option>
+                <option value="ECE">Electronics and Communication Engineering (ECE)</option>
+                <option value="ME">Mechanical Engineering (ME)</option>
+                <option value="EE">Electrical Engineering (EE)</option>
+                <option value="AI">Artificial Intelligence</option>
+                <option value="DS">Data Science</option>
+                <option value="ML">Machine Learning</option>
+                <option value="CyberSecurity">Cyber Security</option>
+                <option value="CloudComputing">Cloud Computing</option>
+                <option value="AIML">Artificial Intelligence & Machine Learning</option>
+                <option value="AIDS">Artificial Intelligence & Data Science</option>
+            </select><br>
+            
+            <label for="sections">Sections:</label>
+            <div id="sectionsContainer">
+                <!-- Dynamically populate sections here -->
+            </div>
+
+            <button type="submit">Generate Timetable</button>
+        </form>
+    </div>
+
+    <a href="atpage.html" class="back-button">&#x2190; Back</a>
+
+    <script>
+        const form = document.getElementById('sectionForm');
+        const sectionsContainer = document.getElementById('sectionsContainer');
+
+        // Fetch sections dynamically based on year, course, and branch
+        async function fetchSections() {
+            const year = document.getElementById('year').value;
+            const course = document.getElementById('course').value;
+            const branch = document.getElementById('branch').value;
+
+            if (year && course && branch) {
+                const formData = new FormData();
+                formData.append('year', year);
+                formData.append('course', course);
+                formData.append('branch', branch);
+
+                const response = await fetch('get_sections.php', { method: 'POST', body: formData });
+                const data = await response.json();
+
+                sectionsContainer.innerHTML = ''; // Clear previous sections
+                if (data.sections && data.sections.length > 0) {
+                    data.sections.forEach((section) => {
+                        sectionsContainer.innerHTML += ` 
+                            <label>
+                                <input type="checkbox" name="sections[]" value="${section}"> ${section}
+                            </label><br>`;
+                    });
+                } else {
+                    sectionsContainer.innerHTML = '<p class="message">No sections available for the selected details.</p>';
+                }
+            }
+        }
+
+        document.getElementById('year').addEventListener('change', fetchSections);
+        document.getElementById('course').addEventListener('change', fetchSections);
+        document.getElementById('branch').addEventListener('change', fetchSections);
+    </script>
+</body>
+</html>

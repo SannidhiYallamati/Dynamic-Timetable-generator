@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Section Details</title>
+    <style>
+        :root {
+            --primary-color: #4361ee;
+            --primary-dark: #3a56d4;
+            --secondary-color: #3f37c9;
+            --accent-color: #4895ef;
+            --danger-color: #f72585;
+            --success-color: #4cc9f0;
+            --light-color: #f8f9fa;
+            --dark-color: #212529;
+            --gray-color: #6c757d;
+            --border-radius: 8px;
+            --box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+            --transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f5f7ff;
+            color: var(--dark-color);
+            line-height: 1.6;
+            position: relative;
+            min-height: 100vh;
+        }
+
+        /* Top Buttons */
+        .top-buttons {
+            position: fixed;
+            top: 25px;
+            right: 25px;
+            display: flex;
+            gap: 15px;
+            z-index: 1000;
+        }
+
+        .top-btn-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .top-buttons a {
+            color: white;
+            border: none;
+            padding: 12px;
+            border-radius: 50%;
+            font-size: 18px;
+            text-decoration: none;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            width: 46px;
+            height: 46px;
+            box-shadow: var(--box-shadow);
+            transition: var(--transition);
+            cursor: pointer;
+        }
+
+        .home-btn {
+            background-color: var(--primary-color);
+        }
+
+        .home-btn:hover {
+            background-color: var(--primary-dark);
+            transform: translateY(-2px);
+        }
+
+        .logout-btn {
+            background-color: var(--danger-color);
+        }
+
+        .logout-btn:hover {
+            background-color: #e5177e;
+            transform: translateY(-2px);
+        }
+
+        .top-buttons label {
+            font-size: 12px;
+            color: var(--gray-color);
+            margin-top: 6px;
+            font-weight: 500;
+            letter-spacing: 0.5px;
+        }
+
+        /* Back Button */
+        .back-button {
+            position: fixed;
+            bottom: 25px;
+            left: 25px;
+            background-color: var(--gray-color);
+            color: white;
+            border: none;
+            padding: 10px 18px;
+            font-size: 14px;
+            font-weight: 500;
+            text-decoration: none;
+            border-radius: var(--border-radius);
+            box-shadow: var(--box-shadow);
+            transition: var(--transition);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .back-button:hover {
+            background-color: #5a6268;
+            transform: translateY(-2px);
+        }
+
+        .back-button::before {
+            content: "←";
+            font-size: 16px;
+        }
+
+        /* Main Container */
+        .container {
+            width: 100%;
+            max-width: 540px;
+            margin: 70px auto;
+            background-color: white;
+            padding: 40px;
+            border-radius: var(--border-radius);
+            box-shadow: var(--box-shadow);
+            transition: var(--transition);
+        }
+
+        .container:hover {
+            box-shadow: 0 6px 24px rgba(0, 0, 0, 0.1);
+        }
+
+        h2 {
+            text-align: center;
+            margin-bottom: 30px;
+            color: var(--primary-color);
+            font-weight: 600;
+            font-size: 28px;
+            position: relative;
+            padding-bottom: 10px;
+        }
+
+        h2::after {
+            content: '';
+            position: absolute;
+            bottom: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 80px;
+            height: 3px;
+            background: linear-gradient(90deg, var(--primary-color), var(--accent-color));
+            border-radius: 3px;
+        }
+
+        /* Form Elements */
+        label {
+            font-size: 15px;
+            color: var(--dark-color);
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 500;
+        }
+
+        select, input[type="text"] {
+            width: 100%;
+            padding: 14px;
+            font-size: 15px;
+            border: 1px solid #e0e0e0;
+            border-radius: var(--border-radius);
+            margin-bottom: 20px;
+            transition: var(--transition);
+            background-color: #fafafa;
+        }
+
+        select:focus, input[type="text"]:focus {
+            outline: none;
+            border-color: var(--accent-color);
+            box-shadow: 0 0 0 3px rgba(72, 149, 239, 0.2);
+            background-color: white;
+        }
+
+        select {
+            appearance: none;
+            background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
+            background-repeat: no-repeat;
+            background-position: right 12px center;
+            background-size: 16px;
+        }
+
+        button[type="submit"] {
+            width: 100%;
+            padding: 14px;
+            font-size: 16px;
+            font-weight: 500;
+            background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
+            color: white;
+            border: none;
+            border-radius: var(--border-radius);
+            cursor: pointer;
+            transition: var(--transition);
+            margin-top: 10px;
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+        }
+
+        button[type="submit"]:hover {
+            background: linear-gradient(135deg, var(--primary-dark), #3830c0);
+            transform: translateY(-2px);
+            box-shadow: 0 6px 12px rgba(67, 97, 238, 0.25);
+        }
+
+        /* Section Inputs */
+        #section-inputs {
+            margin-top: 20px;
+        }
+
+        #section-inputs h3 {
+            font-size: 16px;
+            color: var(--primary-color);
+            margin-bottom: 8px;
+            font-weight: 500;
+        }
+
+        /* Invalid Input Style */
+        .invalid {
+            border: 1px solid var(--danger-color) !important;
+        }
+
+        /* Error Message Style */
+        .error-message {
+            color: var(--danger-color);
+            font-size: 13px;
+            margin: -15px 0 15px 0;
+            display: none;
+            font-weight: 500;
+        }
+
+        /* Responsive Design */
+        @media (max-width: 600px) {
+            .container {
+                margin: 60px 15px;
+                padding: 30px 20px;
+            }
+            
+            .top-buttons {
+                top: 15px;
+                right: 15px;
+            }
+            
+            .back-button {
+                bottom: 15px;
+                left: 15px;
+            }
+        }
+
+        /* Floating animation for container */
+        @keyframes float {
+            0% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+            100% { transform: translateY(0px); }
+        }
+
+        .container {
+            animation: float 6s ease-in-out infinite;
+        }
+    </style>
+</head>
+<body>
+    <!-- Top Buttons -->
+    <div class="top-buttons">
+        <!-- Home Button -->
+        <div class="top-btn-container">
+            <a href="homepage.html" class="home-btn">&#x1F3E0;</a>
+            <label for="home">Home</label>
+        </div>
+
+        <!-- Logout Button -->
+        <div class="top-btn-container">
+            <a href="admin_login.html" class="logout-btn">&#x23FB;</a>
+            <label for="logout">Logout</label>
+        </div>
+    </div>
+
+    <!-- Back Button -->
+    <a href="homepage.html" class="back-button">Back</a>
+
+    <div class="container">
+        <h2>Section Details</h2>
+        <form action="section_details.php" method="POST" onsubmit="return validateSections()">
+            <!-- Year Dropdown -->
+            <label for="year">Select Year:</label>
+            <select name="year" id="year" required>
+                <option value="" disabled selected>Select Year</option>
+                <option value="1st Year">I</option>
+                <option value="2nd Year">II</option>
+                <option value="3rd Year">III</option>
+                <option value="4th Year">IV</option>
+            </select><br>
+
+            <!-- Course Dropdown -->
+            <label for="course">Select Course:</label>
+            <select name="course" id="course" required>
+                <option value="" disabled selected>Select Course</option>
+                <option value="BTech">B.Tech</option>
+                <option value="MTech">M.Tech</option>
+                <option value="BSc">B.Sc</option>
+                <option value="MSc">M.Sc</option>
+                <option value="MCA">MCA</option>
+            </select><br>
+
+            <!-- Branch Dropdown -->
+            <label for="branch">Select Branch:</label>
+            <select name="branch" id="branch" required>
+                <option value="" disabled selected>Select Branch</option>
+                <option value="CSE">Computer Science Engineering (CSE)</option>
+                <option value="ECE">Electronics and Communication Engineering (ECE)</option>
+                <option value="ME">Mechanical Engineering (ME)</option>
+                <option value="EE">Electrical Engineering (EE)</option>
+                <option value="AI">Artificial Intelligence</option>
+                <option value="DS">Data Science</option>
+                <option value="ML">Machine Learning</option>
+                <option value="CyberSecurity">Cyber Security</option>
+                <option value="CloudComputing">Cloud Computing</option>
+                <option value="AIML">Artificial Intelligence & Machine Learning</option>
+                <option value="AIDS">Artificial Intelligence & Data Science</option>
+            </select><br>
+
+            <!-- Number of Sections -->
+            <label for="num_sections">Number of Sections:</label>
+            <select name="num_sections" id="num_sections" required onchange="generateSectionInputs()">
+                <option value="" disabled selected>Select Number of Sections</option>
+                <option value="1">1</option>
+                <option value="2">2</option>
+                <option value="3">3</option>
+                <option value="4">4</option>
+                <option value="5">5</option>
+                <option value="6">6</option>
+                <option value="7">7</option>
+                <option value="8">8</option>
+            </select><br>
+
+            <!-- Dynamic Section Inputs -->
+            <div id="section-inputs"></div><br><br>
+
+            <!-- Submit Button -->
+            <button type="submit">Submit</button>
+        </form>
+    </div>
+
+    <script>
+        function validateSectionName(input) {
+            // Convert to uppercase
+            input.value = input.value.toUpperCase();
+
+            // Allow alphabets, spaces, and special characters, but no numbers
+            const regex = /^[A-Za-z\s!@#$%^&*(),.?":{}|<>_-]*$/;
+            if (!regex.test(input.value)) {
+                input.value = input.value.replace(/[^A-Za-z\s!@#$%^&*(),.?":{}|<>_-]/g, ''); // Remove invalid characters
+            }
+        }
+
+        function validateSections() {
+            const inputs = document.querySelectorAll('#section-inputs input[type="text"]');
+            const values = new Set();
+            let isValid = true;
+
+            inputs.forEach(input => {
+                const error = document.getElementById('error-' + input.id);
+                error.style.display = 'none';
+                input.classList.remove('invalid');
+            });
+
+            inputs.forEach(input => {
+                const value = input.value.trim();
+                const error = document.getElementById('error-' + input.id);
+
+                if (value === '') {
+                    error.textContent = 'Section name cannot be empty.';
+                    error.style.display = 'block';
+                    input.classList.add('invalid');
+                    isValid = false;
+                } else if (values.has(value)) {
+                    error.textContent = 'Duplicate section names are not allowed.';
+                    error.style.display = 'block';
+                    input.classList.add('invalid');
+                    isValid = false;
+                } else {
+                    values.add(value);
+                }
+            });
+
+            return isValid;
+        }
+
+        // Function to generate section input fields based on selected number of sections
+        function generateSectionInputs() {
+            let numSections = document.getElementById('num_sections').value;
+            let sectionInputsContainer = document.getElementById('section-inputs');
+            sectionInputsContainer.innerHTML = ''; // Clear previous inputs
+
+            for (let i = 0; i < numSections; i++) {
+                // Create section heading (e.g., "Section 1")
+                let sectionHeading = document.createElement('h3');
+                sectionHeading.textContent = 'Section ' + (i + 1);
+                
+                // Create new input field for each section
+                let sectionInput = document.createElement('input');
+                sectionInput.type = 'text';
+                sectionInput.name = 'section' + (i + 1);
+                sectionInput.classList.add('section-name');
+                sectionInput.placeholder = 'Enter Section ' + (i + 1) + ' Name';
+                sectionInput.id = 'section' + (i + 1);
+                sectionInput.addEventListener('input', function() {
+                    validateSectionName(sectionInput);
+                });
+
+                // Create error message
+                let errorMessage = document.createElement('div');
+                errorMessage.id = 'error-section' + (i + 1);
+                errorMessage.classList.add('error-message');
+                
+                sectionInputsContainer.appendChild(sectionHeading);
+                sectionInputsContainer.appendChild(sectionInput);
+                sectionInputsContainer.appendChild(errorMessage);
+                sectionInputsContainer.appendChild(document.createElement('br'));
+            }
+        }
+    </script>
+</body>
+</html>

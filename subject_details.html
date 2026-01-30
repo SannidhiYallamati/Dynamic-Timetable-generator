@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Subject Details</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f4f4f9;
+            margin: 0;
+            padding: 0;
+            position: relative; /* To position the buttons in the top-right corner */
+        }
+
+        h2 {
+            text-align: center;
+            margin-top: 50px;
+            color: #333;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 500px;
+            margin: 50px auto;
+            background-color: #fff;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+        }
+
+        label {
+            font-size: 16px;
+            color: #555;
+            display: block;
+            margin-bottom: 8px;
+        }
+
+        select, input[type="text"] {
+            width: 100%;
+            padding: 12px;
+            font-size: 14px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+        }
+
+        button {
+            width: 100%;
+            padding: 12px;
+            font-size: 16px;
+            background-color: #5c6bc0;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background-color: #3f51b5;
+        }
+
+        .error {
+            color: red;
+            font-size: 12px;
+            margin-top: 5px;
+            display: none;
+        }
+
+        /* Top-right buttons for Home and Logout */
+        .top-buttons {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            display: flex;
+            gap: 20px;
+            align-items: center;
+        }
+
+        .top-buttons a {
+            text-decoration: none;
+            color: #333;
+            padding: 10px;
+            border-radius: 5px;
+            font-size: 18px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            box-sizing: border-box;
+        }
+
+        .top-buttons a:hover {
+            background-color: #5c6bc0;
+            color: white;
+        }
+
+        .top-buttons a span {
+            font-size: 24px;
+        }
+
+        .top-buttons a .label {
+            font-size: 14px;
+            color: #555;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Top-right buttons for Home and Logout -->
+    <div class="top-buttons">
+        <a href="homepage.html">
+            <span>&#127968;</span> <!-- Home Icon (Unicode: U+1F3E0) -->
+            <span class="label">Home</span> <!-- Label under the icon -->
+        </a>
+        <a href="admin_login.html">
+            <span class="icon">&#x23FB;</span> <!-- Power button icon for Logout -->
+            <span class="label">Logout</span>
+        </a>
+    </div>
+
+    <div class="container">
+        <h2>Subject Details</h2>
+        <form action="subject_details.php" method="POST" onsubmit="return validateSubjects()">
+            
+            <!-- Year Dropdown -->
+            <label for="year">Select Year:</label>
+            <select name="year" id="year" required>
+                <option value="" disabled selected>Select Year</option>
+                <option value="1st Year">I</option>
+                <option value="2nd Year">II</option>
+                <option value="3rd Year">III</option>
+                <option value="4th Year">IV</option>
+            </select><br>
+
+            <!-- Course Dropdown -->
+            <label for="course">Select Course:</label>
+            <select name="course" id="course" required>
+                <option value="" disabled selected>Select Course</option>
+                <option value="BTech">B.Tech</option>
+                <option value="MTech">M.Tech</option>
+                <option value="BSc">B.Sc</option>
+                <option value="MSc">M.Sc</option>
+                <option value="MCA">MCA</option>
+            </select><br>
+
+            <!-- Branch Dropdown -->
+            <label for="branch">Select Branch:</label>
+            <select name="branch" id="branch" required>
+                <option value="" disabled selected>Select Branch</option>
+                <option value="CSE">Computer Science Engineering (CSE)</option>
+                <option value="ECE">Electronics and Communication Engineering (ECE)</option>
+                <option value="ME">Mechanical Engineering (ME)</option>
+                <option value="EE">Electrical Engineering (EE)</option>
+                <option value="AI">Artificial Intelligence</option>
+                <option value="DS">Data Science</option>
+                <option value="ML">Machine Learning</option>
+                <option value="CyberSecurity">Cyber Security</option>
+                <option value="CloudComputing">Cloud Computing</option>
+                <option value="AIML">Artificial Intelligence & Machine Learning</option>
+                <option value="AIDS">Artificial Intelligence & Data Science</option>
+            </select><br>
+
+            <!-- Number of Subjects -->
+            <label for="num_subjects">Number of Subjects:</label>
+            <select name="num_subjects" id="num_subjects" required onchange="generateSubjectInputs()">
+                <option value="" disabled selected>Select Number of Subjects</option>
+                <option value="1">1</option>
+                <option value="2">2</option>
+                <option value="3">3</option>
+                <option value="4">4</option>
+                <option value="5">5</option>
+                <option value="6">6</option>
+                <option value="7">7</option>
+                <option value="8">8</option>
+            </select><br>
+
+            <!-- Dynamic Subject Inputs -->
+            <div id="subject-inputs"></div><br><br>
+
+            <!-- Submit Button -->
+            <button type="submit">Submit</button>
+        </form>
+    </div>
+
+    <script>
+        function generateSubjectInputs() {
+            const numSubjects = document.getElementById('num_subjects').value;
+            const subjectInputsContainer = document.getElementById('subject-inputs');
+            subjectInputsContainer.innerHTML = ''; // Clear previous inputs
+
+            if (numSubjects) {
+                for (let i = 1; i <= numSubjects; i++) {
+                    const label = document.createElement('label');
+                    label.setAttribute('for', 'subject' + i);
+                    label.innerText = `Subject ${i}:`;
+
+                    const input = document.createElement('input');
+                    input.setAttribute('type', 'text');
+                    input.setAttribute('name', 'subject' + i);
+                    input.setAttribute('id', 'subject' + i);
+                    input.setAttribute('placeholder', 'Enter Subject Name');
+                    input.setAttribute('required', '');
+                    input.setAttribute('onkeypress', 'return restrictNumeric(event)');
+                    input.setAttribute('oninput', 'convertToUppercase(this)');
+
+                    const error = document.createElement('p');
+                    error.setAttribute('id', `error-subject${i}`);
+                    error.setAttribute('class', 'error');
+
+                    subjectInputsContainer.appendChild(label);
+                    subjectInputsContainer.appendChild(input);
+                    subjectInputsContainer.appendChild(error);
+                }
+            }
+        }
+
+        function restrictNumeric(event) {
+            const key = event.keyCode || event.which;
+            // Prevent the user from entering numeric values (keycodes for 0-9)
+            if (key >= 48 && key <= 57) {
+                event.preventDefault();
+                return false; // Block numeric input
+            }
+            return true; // Allow other characters
+        }
+
+        function convertToUppercase(input) {
+            // Convert the entered text to uppercase
+            input.value = input.value.toUpperCase();
+        }
+
+        function validateSubjects() {
+            const inputs = document.querySelectorAll('#subject-inputs input[type="text"]');
+            const values = new Set();
+            let isValid = true;
+
+            // Clear previous errors
+            inputs.forEach(input => {
+                const error = document.getElementById(`error-${input.id}`);
+                error.style.display = 'none';
+                input.style.border = '';
+            });
+
+            inputs.forEach(input => {
+                const value = input.value.trim();
+                const error = document.getElementById(`error-${input.id}`);
+
+                // Check for duplicates
+                if (values.has(value)) {
+                    error.textContent = 'Duplicate subject names are not allowed.';
+                    error.style.display = 'block';
+                    input.style.border = '1px solid red';
+                    isValid = false;
+                } else {
+                    values.add(value);
+                }
+            });
+
+            return isValid; // Prevent form submission if validation fails
+        }
+    </script>
+
+    <!-- Prevent Back Navigation Script -->
+    <script>
+        // Function to prevent back navigation
+        function preventBackNavigation() {
+            // Push the initial state onto the history stack
+            history.pushState(null, document.title, location.href);
+
+            // Listen for the popstate event
+            window.onpopstate = function(event) {
+                // Push a new state to keep the user on the current page
+                history.pushState(null, document.title, location.href);
+            };
+        }
+
+        // Execute the prevention function on page load
+        window.onload = preventBackNavigation;
+    </script>
+</body>
+</html>
